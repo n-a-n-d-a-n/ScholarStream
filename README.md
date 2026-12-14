@@ -1,137 +1,115 @@
 # ScholarStream
 
-ScholarStream is a Solidity student-allowance escrow and privacy-minimized AI financial mentor. Sponsors create fully funded ETH schedules, students withdraw only released value, and an independent guardian provides delegated withdrawal and two-party emergency approval.
+**A student allowance DApp built with Solidity, MetaMask and Ethereum Sepolia.**
 
-The contract is built for **Remix IDE** and supports both:
+A sponsor deposits test ETH once and chooses a release schedule. The student can withdraw the unlocked balance, or a guardian can trigger the same payment on the student's behalf. The contract always sends that payment to the student.
 
-- **Remix VM** for instant tests using its pre-funded accounts
-- **Ethereum Sepolia** for public, real on-chain testing using MetaMask and free faucet ETH
+[Architecture](docs/architecture.md) · [Try the demo](#try-a-three-wallet-demo) · [Contract guide](solidity/README.md) · [Frontend setup](scholar-frontend/README.md) · [Contributing](CONTRIBUTING.md)
 
-The production React interface uses Sepolia. Remix VM is intentionally used inside Remix because its state is local and resets.
+> **Testnet project.** Use Sepolia test ETH or Remix VM accounts. The contract has not been independently audited for real funds.
 
-## Current architecture
+## How an allowance works
 
-```text
-MetaMask account
-    │
-    ├── signs Sepolia transactions
-    ▼
-React + TypeScript dApp ──────── Vercel AI Function ── Gemini
-    │                            aggregate values only
-    │ ethers v6
-    ▼
-ScholarStream.sol
-    ├── native ETH escrow
-    ├── timed release state
-    ├── sponsor/guardian authorization
-    ├── indexed Solidity events
-    └── solvency counters
+Suppose a sponsor deposits **0.01 test ETH** for **10 releases**, one minute apart. The first release unlocks immediately. Block time determines how much is available, and a signed transaction moves the funds.
+
+| Elapsed active time | Releases unlocked | Total vested | Available if the student withdrew 0.001 ETH at the start |
+| --- | ---: | ---: | ---: |
+| At creation, just after withdrawal | 1 | 0.001 ETH | 0 ETH |
+| 1 minute | 2 | 0.002 ETH | 0.001 ETH |
+| 5 minutes | 6 | 0.006 ETH | 0.005 ETH |
+| 9 minutes | 10 | 0.010 ETH | 0.009 ETH |
+
+The contract takes a duration of 600 seconds for this example. Because release one occurs at time zero, release ten unlocks after nine intervals. Pausing stops the clock. Closing the browser has no effect on the schedule.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    Users["Sponsor · Student · Guardian"] --> UI
+    subgraph Browser["Browser"]
+        UI["React + TypeScript"] --> SDK["ethers v6"]
+        SDK -->|Request signature| Wallet["MetaMask"]
+    end
+    SDK -->|Read state and logs| RPC["Sepolia JSON-RPC"]
+    Wallet -->|Submit signed transaction| Contract
+    RPC --> Contract
+    subgraph Chain["Ethereum Sepolia"]
+        Contract["ScholarStream.sol"] --> Ledger["Stream records and ETH escrow"]
+        Contract --> Events["Contract events"]
+    end
+    Contract -->|Withdrawal or advance| Student["Student wallet"]
+    Contract -->|Unvested refund on cancellation| Sponsor["Sponsor wallet"]
+    UI -.->|Optional summary| API["POST /api/mentor"]
+    API -.-> Gemini["Google Gemini"]
 ```
 
-No private key, password, seed phrase, wallet address, signature, or transaction hash is sent to the AI endpoint. MetaMask signs locally. The AI receives only aggregate contract-event totals and allowance timing.
+The browser reads the contract through a public RPC endpoint. MetaMask signs writes, and Solidity checks the caller and settles payments. The optional mentor receives a summary when requested. It cannot authorize a transfer.
 
-## Implemented protocol behavior
+[Explore the transaction sequence, emergency decisions and data boundaries →](docs/architecture.md)
 
-- Payable, atomic allowance creation: schedule and ETH escrow are created together
-- User-selected releases and minute, hour, or day interval
-- One-minute minimum interval, one-year maximum schedule, and 10,000-release cap
-- First tranche available immediately
-- Beneficiary or guardian-triggered withdrawals that always pay the beneficiary
-- Exact-rate top-ups that add releases without changing value per release
-- Sponsor pause/resume with paused time removed from vesting
-- Sponsor guardian rotation with independent-address and pending-emergency checks
-- Protected cancellation: vested ETH goes to the student and only unvested ETH returns to the sponsor
-- Emergency value capped at 20%, requiring sponsor and guardian approval
-- OpenZeppelin `ReentrancyGuard`, checks-effects-interactions, custom errors, and transfer failure handling
-- Indexed events for every state-changing workflow
-- Contract-level `totalOutstanding`, `activeStreamCount`, and `solvent()` audit values
+## Wallet permissions
 
-## Repository layout
+| Action | Sponsor | Student | Guardian |
+| --- | :---: | :---: | :---: |
+| Fund or extend a stream | ✓ | | |
+| Pause, resume, cancel or replace the guardian | ✓ | | |
+| Trigger withdrawal to the student | | ✓ | ✓ |
+| Request an emergency advance | | ✓ | ✓ |
+| Approve or decline a request | ✓ | | ✓ |
 
-```text
-solidity/
-  ScholarStream.sol              Remix-ready EVM contract
-  tests/ScholarStream_test.sol   Remix Unit Testing suite
-  README.md                      Remix VM and Sepolia walkthrough
-  package.json                   Local compiler verification
+Anyone can inspect public state. Each stream requires three distinct addresses and only one active stream can exist per student in a given contract.
 
-scholar-frontend/
-  src/EvmHome.tsx                Active Solidity/MetaMask interface
-  src/services/evmScholarStream.ts
-                                 ethers ABI, reads, writes, events, verification
-  api/mentor.ts                  Protected Gemini Vercel Function
-  src/styles/App.css             Responsive dark interface
+- **Emergency advance** — Both sponsor and guardian must approve. Either can decline. Cumulative emergency payments are capped at 20% of the stream total and count toward withdrawals.
+- **Cancellation** — The student receives unpaid vested ETH. The sponsor gets the remaining balance after that settlement.
+- **Top-up** — The sponsor requests a quote for additional releases and sends the exact quoted wei amount.
+- **Limits** — At least 60 seconds per interval, at most 365 days, 10,000 releases and 10,000 ETH per stream.
 
-projects/scholar-stream/         Archived original Algorand implementation
-scholar-ai-backend/              Optional legacy standalone FastAPI mentor
-```
+## Try a three-wallet demo
 
-The Algorand folders remain as migration history and are not used by the active website.
+For a wallet-free contract demo, use [Remix VM and the six Solidity tests](solidity/README.md#run-the-included-remix-vm-tests). The React interface targets Sepolia, whose state is separate from Remix VM.
 
-## 1. Test with Remix VM
+For the browser demo, use Node.js 22 or 24, npm, MetaMask and three test accounts. Keep enough Sepolia ETH for gas in every account that submits transactions.
 
-1. Open <https://remix.ethereum.org>.
-2. Create `contracts/ScholarStream.sol` and paste `solidity/ScholarStream.sol`.
-3. Compile with Solidity `0.8.24` or a compatible newer `0.8.x` version.
-4. Enable optimization with 200 runs.
-5. Choose **Remix VM** under Deploy & Run.
-6. Deploy with Value set to `0`.
-7. Use three different VM addresses as sponsor, beneficiary, and guardian.
-8. Set Value before calling payable `createStream`.
-
-For automated Remix tests, copy `solidity/tests/ScholarStream_test.sol`, enable **Solidity Unit Testing**, select the `tests` directory, and run the suite.
-
-## 2. Deploy publicly to Sepolia
-
-1. Enable test networks in MetaMask and select Sepolia.
-2. Obtain free Sepolia ETH from a reputable faucet.
-3. In Remix Deploy & Run, choose **Browser Extension / Injected Provider**.
-4. Confirm Remix shows the expected MetaMask address and Sepolia network.
-5. Deploy `ScholarStream` with Value `0` and approve it in MetaMask.
-6. Save the contract address and deployment transaction hash.
-7. Open the ScholarStream website and paste the address into **Connect the Remix deployment**.
-
-The frontend refuses an empty address, an address without bytecode, or a contract whose public protocol constants do not match ScholarStream.
-
-## 3. Run the frontend locally
-
-```bash
-cd scholar-frontend
-copy .env.template .env
-npm install
+```sh
+git clone https://github.com/n-a-n-d-a-n/ScholarStream.git
+cd ScholarStream/scholar-frontend
+npm ci
 npm run dev
 ```
 
-Set the Sepolia contract globally in `.env`:
+1. Open the local URL printed by Vite. Select **Sepolia** in MetaMask (chain ID `11155111`).
+2. Use a trusted Sepolia deployment or [deploy the contract through Remix](solidity/README.md#deploy-through-remix). Paste its address into **Connect the Remix deployment**.
+3. Connect as sponsor, choose the sponsor role and open **Allowance**. Enter the student and guardian addresses, `0.01` ETH, `10` releases and a one-minute interval. Confirm the deposit in MetaMask.
+4. Switch to the guardian, open the student's stream and withdraw. Inspect the receipt on [Sepolia Etherscan](https://sepolia.etherscan.io/) and confirm that the student received the ETH.
+5. As the student, request a small advance such as `0.001` ETH while sufficient funds remain. Approve once as sponsor and once as guardian. Only the second approval pays out.
+6. Compare the new available balance with `getScheduleStatus`. The advance reduces what can be withdrawn later.
 
-```env
-VITE_SCHOLARSTREAM_EVM_ADDRESS=0xYOUR_DEPLOYED_CONTRACT
-```
+The wallet demo works without Gemini. For optional environment settings and troubleshooting, see the [frontend guide](scholar-frontend/README.md).
 
-Alternatively, leave it empty and paste the address into the website. The browser stores a verified address locally.
+## Build and test
 
-## 4. Enable the AI mentor
+Run from the repository root. The Solidity suite uses Remix test accounts. No wallet secret belongs in these commands.
 
-Set `GEMINI_API_KEY` as a server-only Vercel environment variable. Never use a `VITE_` prefix for this secret. The Vercel Function validates input size, integer/string bounds, release limits, and response shape before returning three insights.
-
-## Verification commands
-
-```bash
+```sh
 cd solidity
-npm install
+npm ci
 npm run compile
-
+npm test
 cd ../scholar-frontend
-npm install
+npm ci
 npm run build
 ```
 
-## Security boundaries
+The [six contract tests](solidity/tests/ScholarStream_test.sol) cover immediate release, guardian payouts, top-ups, pause, dual approval and cancellation. The frontend build runs TypeScript and Vite. A live MetaMask transaction needs a separate manual check.
 
-- The contract is non-upgradeable and has no administrator or owner backdoor.
-- Sponsors control only their own streams.
-- Sponsors cannot recover already vested student value during cancellation.
-- Guardians cannot redirect withdrawals to themselves.
-- Emergency approval needs two independent roles.
-- React calculations are display-only; Solidity state and EVM execution remain authoritative.
-- A production-value launch would require an independent smart-contract audit and should use a stablecoin rather than volatile native ETH.
+## Source map
+
+| Component | Start here |
+| --- | --- |
+| Escrow, role checks and schedule math | [ScholarStream.sol](solidity/ScholarStream.sol) |
+| Dashboard and wallet actions | [EvmHome.tsx](scholar-frontend/src/EvmHome.tsx) |
+| ABI, RPC, signing and event queries | [evmScholarStream.ts](scholar-frontend/src/services/evmScholarStream.ts) |
+| Optional mentor function | [api/mentor.ts](scholar-frontend/api/mentor.ts) |
+| Earlier Algorand implementation | [AlgoKit project](projects/scholar-stream/) and [FastAPI service](scholar-ai-backend/) |
+
+ScholarStream is a team project. This repository preserves the source snapshot of the [original project](https://github.com/nemesis0007/ScholarStream) at `a309fd0`. The earlier Algorand components are retained for reference and are outside the Sepolia startup path.

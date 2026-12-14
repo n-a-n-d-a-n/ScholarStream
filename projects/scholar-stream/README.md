@@ -1,3 +1,5 @@
+> **Archived Algorand implementation.** For the current Sepolia DApp, start with the [project README](../../README.md).
+
 # scholar-stream
 
 This project has been generated using AlgoKit. See below for default getting started instructions.

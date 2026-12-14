@@ -182,3 +182,11 @@ __pycache__/
 .env
 projects/scholar-stream/package.json
 projects/scholar-stream/package-lock.json
+
+# Local configuration and wallet credentials
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12

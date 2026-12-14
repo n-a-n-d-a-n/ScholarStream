@@ -14,7 +14,7 @@ This folder is the EVM/Solidity implementation of the ScholarStream allowance pr
 - Sponsor guardian rotation, blocked while an emergency request is pending
 - Protected cancellation: vested ETH goes to the student and only unvested ETH returns to the sponsor
 - Emergency release capped at 20% and requiring sponsor + guardian approval
-- Indexed Solidity events for complete explorer and frontend history
+- Indexed Solidity events for explorer and recent frontend activity
 - Contract-wide `totalOutstanding`, `activeStreamCount`, and `solvent()` audit values
 - OpenZeppelin `ReentrancyGuard` plus checks-effects-interactions for ETH transfers
 
@@ -23,7 +23,7 @@ This folder is the EVM/Solidity implementation of the ScholarStream allowance pr
 1. Open <https://remix.ethereum.org>.
 2. Create `contracts/ScholarStream.sol` in the Remix File Explorer.
 3. Paste the contents of `ScholarStream.sol` from this folder.
-4. Open **Solidity Compiler** and select compiler `0.8.24` or a newer compatible `0.8.x` release.
+4. Open **Solidity Compiler** and select compiler `0.8.30`.
 5. Turn on optimization with 200 runs, then compile `ScholarStream.sol`.
 6. Open **Deploy & Run Transactions**.
 7. For a public testnet deployment, connect MetaMask and select **Browser Extension / Injected Provider**, with MetaMask on **Sepolia**.
@@ -34,19 +34,20 @@ The OpenZeppelin import is resolved by Remix automatically. Do not replace it wi
 
 ## Run the included Remix VM tests
 
-1. Copy both `ScholarStream.sol` and `tests/ScholarStream_test.sol` into the same folder structure in Remix.
+1. Use a Remix workspace with `ScholarStream.sol` at its root and both [ScholarStream_test.sol](tests/ScholarStream_test.sol) and [StreamActor.sol](tests/StreamActor.sol) inside `tests/`. Keep these names and paths for the imports.
 2. Open **Plugin Manager** and enable **Solidity Unit Testing**.
 3. Set the test directory to `tests`.
 4. Select `ScholarStream_test.sol` and run all tests.
 
 The test functions use Remix custom transaction values, so the Remix VM's pre-funded accounts pay the test allowances automatically. They verify immediate vesting, guardian-triggered payment, exact-rate top-ups, pause behavior, two-party emergency approval, cancellation settlement, solvency accounting, and stream cleanup.
 
-For optional local compiler verification outside Remix:
+From the repository root, compile and run the same tests locally. The Remix runner downloads compiler metadata and needs network access. Check the runner output for six passing tests.
 
 ```bash
 cd solidity
-npm install
+npm ci
 npm run compile
+npm test
 ```
 
 ## Create a real testnet allowance
@@ -61,7 +62,7 @@ In Remix, set **Value** to the allowance amount before calling `createStream`. E
 - `durationSeconds`: `600`
 - `releaseIntervalSeconds`: `60`
 
-That creates ten releases over ten minutes. The first `0.001 ETH` is available immediately. The payment and stream creation happen in the same transaction because `createStream` is payable.
+That creates ten releases with the last one unlocking at minute nine. The first `0.001 ETH` is available immediately. The payment and stream creation happen in the same transaction because `createStream` is payable.
 
 ## Demonstration workflow
 
@@ -74,6 +75,8 @@ That creates ten releases over ten minutes. The first `0.001 ETH` is available i
 7. Inspect emitted events and transaction hashes in Remix or Sepolia Etherscan.
 8. Call `solvent()` and compare the contract balance with `totalOutstanding`.
 
-## Important migration note
+## Connect the browser app
 
-The current React frontend still uses Algorand SDK calls and Algorand application boxes. It must be switched to an EVM library and this contract ABI/address before the website can operate this Solidity deployment. Until that frontend migration is completed, use Remix to compile, deploy, and interact with this contract.
+The [active frontend](../scholar-frontend/README.md) uses ethers v6 and MetaMask on Sepolia. Deploy the contract on that network before connecting it. Remix VM addresses refer to an isolated local chain.
+
+See [architecture and accounting](../docs/architecture.md) for role checks, the release formula and emergency approvals.

@@ -1,0 +1,15 @@
+{
+  "name": "scholarstream-solidity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local compiler verification for the Remix-ready ScholarStream contract",
+  "scripts": {
+    "compile": "solcjs --base-path . --include-path node_modules --optimize --optimize-runs 200 --abi --bin ScholarStream.sol -o build",
+    "test": "remix-tests --compiler 0.8.30 --optimize true --runs 200 --verbose 0 tests/ScholarStream_test.sol"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "^5.4.0",
+    "@remix-project/remix-tests": "^0.2.91",
+    "solc": "^0.8.30"
+  }
+}

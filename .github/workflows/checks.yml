@@ -22,7 +22,8 @@ jobs:
           cache: npm
           cache-dependency-path: solidity/package-lock.json
       - run: npm ci
-      - run: npm run compile\n      - run: npm test
+      - run: npm run compile
+      - run: npm test
 
   frontend:
     runs-on: ubuntu-latest
@@ -40,4 +41,5 @@ jobs:
           cache: npm
           cache-dependency-path: scholar-frontend/package-lock.json
       - run: npm ci
-      - run: npm run build\n      - run: test -s dist/index.html
+      - run: npm run build
+      - run: test -s dist/index.html

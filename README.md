@@ -1,5 +1,7 @@
 # ScholarStream
 
+[![Project checks](https://github.com/n-a-n-d-a-n/ScholarStream/actions/workflows/checks.yml/badge.svg)](https://github.com/n-a-n-d-a-n/ScholarStream/actions/workflows/checks.yml)
+
 **A student allowance DApp built with Solidity, MetaMask and Ethereum Sepolia.**
 
 A sponsor deposits test ETH once and chooses a release schedule. The student can withdraw the unlocked balance, or a guardian can trigger the same payment on the student's behalf. The contract always sends that payment to the student.
@@ -87,6 +89,14 @@ npm run dev
 The wallet demo works without Gemini. For optional environment settings and troubleshooting, see the [frontend guide](scholar-frontend/README.md).
 
 ## Build and test
+
+[GitHub Actions](.github/workflows/checks.yml) checks two parts independently on Node.js 22. The contracts job compiles the escrow and runs the Remix tests in a local VM. The frontend job type-checks the React app and verifies that Vite emits an HTML entry point. Neither job connects a wallet, signs a transaction or publishes the app.
+
+| Check | What a failure tells you |
+| --- | --- |
+| Contract compilation | Check the Solidity compiler version, imports and lockfile. |
+| Remix tests | Inspect the failing release, withdrawal, pause, approval or cancellation scenario. |
+| Frontend build | Check TypeScript errors and the Vite build output before testing MetaMask. |
 
 Run from the repository root. The Solidity suite uses Remix test accounts. No wallet secret belongs in these commands.
 
